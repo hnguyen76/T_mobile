@@ -4,7 +4,13 @@ import argparse
 from pathlib import Path
 from typing import Sequence
 
-from .analysis import create_figures, load_prices, render_summary_markdown, summarize_prices
+from .analysis import (
+    create_figures,
+    load_prices,
+    render_dashboard_html,
+    render_summary_markdown,
+    summarize_prices,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +43,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary_path.write_text(render_summary_markdown(summary), encoding="utf-8")
 
     figures = create_figures(prices, args.output / "figures")
+    dashboard_path = args.output / "dashboard.html"
+    dashboard_path.write_text(render_dashboard_html(summary), encoding="utf-8")
 
     print(
         "Generated TMUS analysis for "
@@ -44,6 +52,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"({summary['start_date']} to {summary['end_date']})."
     )
     print(f"Report: {summary_path}")
+    print(f"Dashboard: {dashboard_path}")
     for figure in figures:
         print(f"Figure: {figure}")
     return 0

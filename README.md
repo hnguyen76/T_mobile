@@ -12,7 +12,8 @@ used in a portfolio, report, or GitHub README.
 - Validates and sorts raw OHLCV data from `data/raw/tmus.csv`.
 - Calculates daily returns, 20-day and 50-day moving averages, rolling
   volatility, cumulative return, annualized return, and maximum drawdown.
-- Generates a Markdown summary report and reusable PNG figures.
+- Generates a Markdown summary report, a static HTML dashboard, and reusable
+  PNG figures.
 - Includes automated tests and a GitHub Actions CI workflow.
 
 ## Repository Structure
@@ -59,9 +60,13 @@ python -m unittest discover -s tests
 The analysis command writes:
 
 - `reports/summary.md`
+- `reports/dashboard.html`
 - `reports/figures/tmus_price_trend.png`
 - `reports/figures/tmus_returns_distribution.png`
 - `reports/figures/tmus_drawdown.png`
+
+Open `reports/dashboard.html` in a browser for a polished dashboard layer with
+headline metrics, daily-move highlights, and the generated charts.
 
 ## Example Results
 

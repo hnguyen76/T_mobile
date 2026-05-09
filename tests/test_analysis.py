@@ -2,7 +2,11 @@ import unittest
 from pathlib import Path
 
 
-from tmobile_stock_analysis.analysis import load_prices, summarize_prices
+from tmobile_stock_analysis.analysis import (
+    load_prices,
+    render_dashboard_html,
+    summarize_prices,
+)
 
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "sample_tmus.csv"
@@ -30,6 +34,18 @@ class AnalysisTestCase(unittest.TestCase):
         self.assertAlmostEqual(summary["cumulative_return"], -0.1)
         self.assertEqual(summary["best_day"]["date"], "2023-01-03")
         self.assertEqual(summary["worst_day"]["date"], "2023-01-04")
+
+    def test_render_dashboard_html_includes_metrics_and_figures(self) -> None:
+        summary = summarize_prices(load_prices(FIXTURE_PATH))
+
+        html = render_dashboard_html(summary)
+
+        self.assertIn("<title>TMUS Performance Dashboard</title>", html)
+        self.assertIn("Historical stock view from 2023-01-02 to 2023-01-04", html)
+        self.assertIn("Cumulative return", html)
+        self.assertIn("-10.00%", html)
+        self.assertIn("figures/tmus_price_trend.png", html)
+        self.assertIn("figures/tmus_drawdown.png", html)
 
 
 if __name__ == "__main__":

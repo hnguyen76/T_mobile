@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from html import escape
 from math import sqrt
 from pathlib import Path
 from typing import Any
@@ -128,6 +129,85 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
     )
 
 
+def render_dashboard_html(summary: dict[str, Any]) -> str:
+    """Render a static HTML dashboard around the generated report figures."""
+    best_day = summary["best_day"]
+    worst_day = summary["worst_day"]
+    metric_cards = [
+        ("Ending close", _format_currency(summary["end_close"]), "Latest close in the dataset"),
+        ("Cumulative return", _format_percent(summary["cumulative_return"]), "Total price return"),
+        ("Annualized return", _format_percent(summary["annualized_return"]), "Compounded yearly pace"),
+        (
+            "Annualized volatility",
+            _format_percent(summary["annualized_volatility"]),
+            "Daily-return risk scaled to a year",
+        ),
+        ("Maximum drawdown", _format_percent(summary["max_drawdown"]), "Largest retreat from a prior high"),
+        ("Average volume", f"{summary['average_volume']:,.0f}", "Average daily shares traded"),
+    ]
+
+    return "\n".join(
+        [
+            "<!doctype html>",
+            '<html lang="en">',
+            "<head>",
+            '  <meta charset="utf-8">',
+            '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+            "  <title>TMUS Performance Dashboard</title>",
+            "  <style>",
+            _dashboard_styles(),
+            "  </style>",
+            "</head>",
+            "<body>",
+            '  <main class="dashboard-shell">',
+            '    <section class="hero">',
+            '      <div class="hero-copy">',
+            '        <p class="eyebrow">T-Mobile US, Inc. / TMUS</p>',
+            "        <h1>Performance Dashboard</h1>",
+            f"        <p>Historical stock view from {_html(summary['start_date'])} to {_html(summary['end_date'])}, covering {summary['observations']:,} trading days.</p>",
+            "      </div>",
+            '      <div class="hero-stat">',
+            "        <span>Price range</span>",
+            f"        <strong>{_format_currency(summary['min_close'])} - {_format_currency(summary['max_close'])}</strong>",
+            "      </div>",
+            "    </section>",
+            '    <section class="metrics-grid" aria-label="Headline metrics">',
+            *[_metric_card(label, value, detail) for label, value, detail in metric_cards],
+            "    </section>",
+            '    <section class="insight-band" aria-label="Daily move summary">',
+            _move_summary("Best day", best_day),
+            _move_summary("Worst day", worst_day),
+            f'      <article><span>Starting close</span><strong>{_format_currency(summary["start_close"])}</strong><small>First close in the dataset</small></article>',
+            "    </section>",
+            '    <section class="chart-grid" aria-label="Analysis charts">',
+            _chart_panel(
+                "Closing Price Trend",
+                "Close price with 20-day and 50-day moving averages.",
+                "figures/tmus_price_trend.png",
+            ),
+            _chart_panel(
+                "Daily Returns Distribution",
+                "Histogram of daily percentage moves across the dataset.",
+                "figures/tmus_returns_distribution.png",
+            ),
+            _chart_panel(
+                "Drawdown From Prior High",
+                "Depth of each decline from the previous closing-price peak.",
+                "figures/tmus_drawdown.png",
+            ),
+            "    </section>",
+            '    <footer class="dashboard-footer">',
+            "      <span>Generated from data/raw/tmus.csv</span>",
+            "      <span>Educational analysis only; not financial advice.</span>",
+            "    </footer>",
+            "  </main>",
+            "</body>",
+            "</html>",
+            "",
+        ]
+    )
+
+
 def create_figures(prices: pd.DataFrame, output_dir: str | Path) -> list[Path]:
     """Create reusable figures for the README and report."""
     figures_dir = Path(output_dir)
@@ -166,6 +246,310 @@ def _move_row(label: str, move: dict[str, Any] | None) -> str:
 
 def _format_percent(value: float) -> str:
     return f"{value:.2%}"
+
+
+def _format_currency(value: float) -> str:
+    return f"${value:,.2f}"
+
+
+def _html(value: object) -> str:
+    return escape(str(value), quote=True)
+
+
+def _metric_card(label: str, value: str, detail: str) -> str:
+    return "\n".join(
+        [
+            '      <article class="metric-card">',
+            f"        <span>{_html(label)}</span>",
+            f"        <strong>{_html(value)}</strong>",
+            f"        <small>{_html(detail)}</small>",
+            "      </article>",
+        ]
+    )
+
+
+def _move_summary(label: str, move: dict[str, Any] | None) -> str:
+    if move is None:
+        value = "n/a"
+        detail = "No daily-return data available"
+    else:
+        value = _format_percent(move["return"])
+        detail = f"{move['date']} close {_format_currency(move['close'])}"
+
+    return "\n".join(
+        [
+            "      <article>",
+            f"        <span>{_html(label)}</span>",
+            f"        <strong>{_html(value)}</strong>",
+            f"        <small>{_html(detail)}</small>",
+            "      </article>",
+        ]
+    )
+
+
+def _chart_panel(title: str, description: str, image_path: str) -> str:
+    return "\n".join(
+        [
+            '      <article class="chart-panel">',
+            "        <header>",
+            f"          <h2>{_html(title)}</h2>",
+            f"          <p>{_html(description)}</p>",
+            "        </header>",
+            f'        <img src="{_html(image_path)}" alt="{_html(title)} chart">',
+            "      </article>",
+        ]
+    )
+
+
+def _dashboard_styles() -> str:
+    return """
+    :root {
+      color-scheme: light;
+      --ink: #17202a;
+      --muted: #5d6673;
+      --panel: #ffffff;
+      --paper: #f5f7fb;
+      --line: #d9dee8;
+      --accent: #e20074;
+      --teal: #007a78;
+      --gold: #b87503;
+      --shadow: 0 18px 44px rgba(23, 32, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    .dashboard-shell {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 36px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 20px;
+    }
+
+    .hero-copy,
+    .hero-stat,
+    .metric-card,
+    .insight-band article,
+    .chart-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-copy {
+      padding: 34px;
+      border-top: 5px solid var(--accent);
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    p {
+      margin-top: 0;
+    }
+
+    h1 {
+      margin-bottom: 12px;
+      font-size: clamp(2.3rem, 4vw, 4.2rem);
+      line-height: 0.95;
+      letter-spacing: 0;
+    }
+
+    .hero-copy p:last-child {
+      margin-bottom: 0;
+      max-width: 720px;
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+
+    .hero-stat {
+      display: flex;
+      min-height: 180px;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px;
+      background: #17202a;
+      color: #ffffff;
+    }
+
+    .hero-stat span,
+    .metric-card span,
+    .insight-band span {
+      color: inherit;
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .hero-stat strong {
+      font-size: 2rem;
+      line-height: 1.05;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .metric-card {
+      min-height: 156px;
+      padding: 18px;
+    }
+
+    .metric-card strong {
+      display: block;
+      margin: 16px 0 10px;
+      color: var(--teal);
+      font-size: 1.65rem;
+      line-height: 1.05;
+      overflow-wrap: anywhere;
+    }
+
+    .metric-card small,
+    .insight-band small,
+    .chart-panel p,
+    .dashboard-footer {
+      color: var(--muted);
+    }
+
+    .insight-band {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .insight-band article {
+      min-height: 128px;
+      padding: 20px;
+      border-left: 5px solid var(--gold);
+    }
+
+    .insight-band strong {
+      display: block;
+      margin: 10px 0 6px;
+      font-size: 1.65rem;
+      line-height: 1.05;
+    }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .chart-panel {
+      display: grid;
+      gap: 14px;
+      padding: 20px;
+    }
+
+    .chart-panel:first-child {
+      grid-column: 1 / -1;
+    }
+
+    .chart-panel h2 {
+      margin-bottom: 6px;
+      font-size: 1.15rem;
+      letter-spacing: 0;
+    }
+
+    .chart-panel p {
+      margin-bottom: 0;
+    }
+
+    .chart-panel img {
+      display: block;
+      width: 100%;
+      min-height: 280px;
+      object-fit: contain;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #ffffff;
+    }
+
+    .dashboard-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 22px 2px 0;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 980px) {
+      .hero,
+      .chart-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .dashboard-shell {
+        width: min(100% - 20px, 680px);
+        padding-top: 10px;
+      }
+
+      .hero-copy,
+      .hero-stat,
+      .metric-card,
+      .insight-band article,
+      .chart-panel {
+        box-shadow: none;
+      }
+
+      .hero-copy,
+      .hero-stat {
+        padding: 22px;
+      }
+
+      .metrics-grid,
+      .insight-band {
+        grid-template-columns: 1fr;
+      }
+
+      .metric-card {
+        min-height: 132px;
+      }
+
+      .chart-panel img {
+        min-height: 220px;
+      }
+    }
+    """.strip()
 
 
 def _plot_price_trend(prices: pd.DataFrame, output_path: Path) -> Path:
